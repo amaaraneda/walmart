@@ -25,16 +25,16 @@ INPUT = ROOT / "data/stock_ground_truth_v1/images"
 OUT = ROOT / "outputs/informe_intermedio/Informe_Intermedio_Walmart_2026-10-21.pdf"
 
 BEST = [
-    ("003", "Tres niveles propuestos en un frente de envases alineados; cobertura alta visualmente plausible.", "Confirmar manualmente límites y cobertura por nivel."),
-    ("004", "Frente denso de latas; cajas y dos niveles interpretables.", "Verificar si faltan niveles fuera de los propuestos."),
-    ("006", "Cinco niveles reconocibles en bandejas de fruta.", "Reflejos del refrigerador pueden alterar cajas."),
-    ("010", "Cuatro niveles de bolsas con cobertura frontal aparentemente alta.", "No prueba ausencia de huecos pequeños."),
-    ("013", "Filas alineadas de cartones y botellas; salida coherente a simple vista.", "Etiquetas de precio y reflejos pueden confundir."),
-    ("015", "Cinco niveles en lácteos, ocupación visual alta aparente.", "Vitrina y productos detrás del frente visible."),
-    ("017", "Cinco niveles reconocibles en cajas de cereal.", "Algunas uniones horizontales pueden saturarse."),
-    ("018", "Tres niveles de productos refrigerados y cajas visibles.", "Requiere comparación con referencia humana."),
-    ("025", "Ocho niveles propuestos en latas apiladas.", "Validar que los ocho sean rieles reales."),
-    ("027", "Cuatro filas densas de latas; indicador alto plausible.", "Cajas contiguas pueden sobreestimar el ancho cubierto."),
+    ("captura_jugos", "Cinco franjas de jugos separadas; la mayoría de cajas sigue los envases visibles.", "Los porcentajes por nivel de la captura y la repetición varían; falta máscara humana de huecos."),
+    ("captura_bebidas", "La captura de la interfaz muestra cajas de productos y cinco franjas.", "Reproducción inestable: el recorte y el original dan cuatro niveles, no cinco; no es éxito validado."),
+    ("010", "Cuatro filas de bolsas relativamente rectas y cajas alineadas.", "No descarta huecos pequeños."),
+    ("015", "Cinco filas de lácteos reconocibles.", "Reflejos y productos tras el vidrio pueden inflar la cobertura."),
+    ("017", "Cinco bandas de cereales bien separadas.", "Huecos visibles no quedan descartados por el promedio alto."),
+    ("026", "Bandas de botellas de colores y cajas legibles.", "Confirmar manualmente si el borde inferior constituye el sexto nivel."),
+    ("028", "Cuatro hileras de botellas sin falso desdoblamiento evidente.", "Producto posterior puede inflar la cobertura frontal."),
+    ("031", "Cinco niveles de envases lácteos reconocibles.", "Tapas superpuestas alteran la medición del frente útil."),
+    ("039", "Dos filas de latas separadas pese a la perspectiva.", "Porcentaje incierto por encuadre oblicuo."),
+    ("043", "Cuatro estantes de farmacia y cajas alineadas.", "Carteles de precio y huecos necesitan anotación manual."),
 ]
 
 WORST = [
@@ -54,7 +54,7 @@ WORST = [
 def fit_image(path: Path, max_w: float, max_h: float) -> Image:
     cache = EVIDENCE / "pdf-cache"
     cache.mkdir(parents=True, exist_ok=True)
-    label = "entrada" if path.parent == INPUT else "salida"
+    label = "entrada" if path.parent in (INPUT, ROOT / "FOTOS") else "salida"
     compact = cache / f"{label}_{path.stem}.jpg"
     with PILImage.open(path) as im:
         rgb = im.convert("RGB")
@@ -79,6 +79,7 @@ def main():
     pdfmetrics.registerFont(TTFont("Arial-Bold", r"C:\Windows\Fonts\arialbd.ttf"))
     pdfmetrics.registerFontFamily("Arial", normal="Arial", bold="Arial-Bold")
     rows = {x["image"]: x for x in json.loads((EVIDENCE / "resultados.json").read_text(encoding="utf-8"))}
+    user_rows = {x["id"]: x for x in json.loads((EVIDENCE / "casos_usuario.json").read_text(encoding="utf-8"))}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     doc = BaseDocTemplate(str(OUT), pagesize=A4, leftMargin=17 * mm,
                           rightMargin=17 * mm, topMargin=21 * mm, bottomMargin=20 * mm)
@@ -104,7 +105,7 @@ def main():
               P("La aplicación ya analiza fotografías de góndolas, detecta productos y calcula una cobertura frontal experimental por nivel. Todavía no mide stock físico ni envía alertas operativas. Para activar el aviso bajo 30 % faltan etiquetas humanas de ocupación, evaluación de errores y validación en el equipo de destino."),
               P("En 44 escenas únicas del piloto, la API respondió en todas, entregó un porcentaje en 39 y declaró 5 no evaluables. Esta tasa de salida numérica (88,6 %) no es precisión. Ningún nivel quedó bajo 30 % en este barrido. El test de detección de productos de 30 imágenes dio mAP50 de 0,8200 para el modelo predeterminado, pero no mide acierto de stock."),
               P("Alcance de este informe", "HeadingX"),
-              P("Estado de módulos, planificación propuesta, arquitectura, reproducibilidad, 10 casos favorables y 10 problemáticos, riesgos y plan de mejora. Las fotografías originales y las previsualizaciones son evidencia local; sus permisos de publicación deben aclararse antes de subirlas a un repositorio público."),
+              P("Estado de módulos, planificación propuesta, arquitectura, reproducibilidad, 10 casos de mejor comportamiento visual relativo y 10 problemáticos, riesgos y plan de mejora. Las fotografías originales y las previsualizaciones son evidencia local; sus permisos de publicación deben aclararse antes de subirlas a un repositorio público."),
               PageBreak()]
     story += [P("1  Estado actual y planificación", "TitleX")]
     mod = [
@@ -137,26 +138,39 @@ def main():
               P("Piloto recibido: 60 fotos, 59 únicas tras quitar duplicado 004/035; 15 recortes y 45 escenas. Dataset de productos v2: 734 train, 29 val, 30 test, agrupado por escena. El barrido de este informe usa 44 escenas únicas y el modelo predeterminado con umbral de confianza 0,25. Resultados reproducibles: <font face='Arial-Bold'>artifacts/diagnostics/informe-intermedio/resultados.json</font>. No hay etiquetas humanas revisadas de porcentaje de stock."),
               P("Comprobación y límites", "HeadingX"),
               P("Tiempo mediano del barrido local con modelo cargado: aproximadamente 0,32 s; primera solicitud: 4,66 s. No equivalen a p95 ni al rendimiento del PC Duoc. El historial Git local visible no permite acreditar aportes individuales de todo el equipo. Los checkpoints y fotografías permanecen fuera de Git hasta aclarar acceso y licencias."),
-              P("Las páginas siguientes muestran cada entrada junto a la salida real anotada. «Mejor» significa comportamiento visual aparente, no exactitud medida. «Peor» señala error, omisión o riesgo observable. El resultado esperado es preliminar y debe validarse por dos revisores."),
+              P("Las páginas siguientes muestran cada entrada junto a una salida controlada. Se retiraron casos antes llamados favorables sólo por porcentaje alto: 004, 006, 025 y 027 omiten o desdoblan niveles. «Mejor» significa comportamiento visual relativo, no exactitud. Las dos capturas adicionales del equipo no cambian el denominador de las 44 escenas. El caso de bebidas muestra una discrepancia de reproducibilidad descrita en su página."),
               PageBreak()]
 
-    for kind, cases in (("Casos de mejor comportamiento aparente", BEST),
+    for kind, cases in (("Casos de mejor comportamiento visual relativo", BEST),
                         ("Casos problemáticos", WORST)):
         for idx, (case_id, assessment, action) in enumerate(cases, 1):
-            name = f"supermarket_{case_id}.jpg"
-            row = rows[name]
+            if case_id.startswith("captura_"):
+                name = f"{case_id}.png"
+                row = user_rows[case_id]
+                original_path = ROOT / row["source"]
+                result_path = EVIDENCE / f"{case_id}.jpg"
+            else:
+                name = f"supermarket_{case_id}.jpg"
+                row = rows[name]
+                original_path = INPUT / name
+                result_path = EVIDENCE / name
             status = "No evaluable" if row["occupancy_percent"] is None else f"{row['occupancy_percent']:.1f} % experimental"
             story += [P(f"{kind}  {idx}/10", "HeadingX"),
                       P(f"{name}  —  {status}", "TitleX"),
                       P(f"Detecciones: {row['detections']}; niveles propuestos: {len(row['shelf_percentages'])}; alerta operativa: ninguna.", "SmallX")]
-            original = fit_image(INPUT / name, 82*mm, 135*mm)
-            result = fit_image(EVIDENCE / name, 82*mm, 135*mm)
+            original = fit_image(original_path, 82*mm, 135*mm)
+            result = fit_image(result_path, 82*mm, 135*mm)
             pictures = Table([[original, result], [P("Entrada original", "CaptionX"), P("Resultado de la aplicación", "CaptionX")]],
                              colWidths=[88*mm, 88*mm])
             pictures.setStyle(TableStyle([("VALIGN", (0,0), (-1,-1), "MIDDLE"),
                                           ("ALIGN", (0,0), (-1,-1), "CENTER"),
                                           ("BOTTOMPADDING", (0,0), (-1,0), 6)]))
-            story += [pictures, Spacer(1, 5*mm),
+            story += [pictures, Spacer(1, 5*mm)]
+            if case_id == "captura_bebidas":
+                story += [P("Salida aportada por el equipo: cinco franjas (no reproducidas en el barrido controlado).", "SmallX"),
+                          fit_image(ROOT / "FOTOS/Captura de pantalla 2026-10-21 233025.png", 65*mm, 65*mm),
+                          Spacer(1, 3*mm)]
+            story += [
                       P(("Por qué se considera favorable: " if kind.startswith("Casos de mejor") else "Error o dificultad: ") + assessment),
                       P(("Criterio pendiente: " if kind.startswith("Casos de mejor") else "Causa probable y mejora: ") + action),
                       P("Criterio común: coherencia visual de cajas y niveles frente a la entrada; sin verdad-terreno de ocupación. El número mostrado no es un valor esperado ni una tasa de acierto.", "SmallX"),

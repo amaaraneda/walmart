@@ -1,0 +1,37 @@
+GONDOLA VISION - MVP BETA PORTABLE (WINDOWS 10/11 x64)
+
+1. Reciba el ZIP completo del equipo (Drive, USB o enlace privado).
+2. Extraiga TODO el ZIP a una carpeta local con espacio suficiente.
+   No ejecute el iniciador dentro de la vista previa del ZIP ni desde Drive.
+3. Abra la carpeta cuyo nombre comienza por GondolaVision_MVP_Windows_x64_.
+4. Haga doble clic en INICIAR_MVP_DUOC.cmd y deje esa ventana abierta.
+5. Abra http://127.0.0.1:8000/ en el navegador.
+   El iniciador comienza a preparar los modelos en segundo plano.
+6. Ingrese con una cuenta de demostracion (vea CREDENCIALES_DEMO.txt).
+7. En Analisis visual, escoja el detector principal o el comparativo y cargue
+   una imagen JPG/PNG/WebP. Puede usar
+   demo\gondola_ejemplo.jpg para la demostracion.
+8. Para detener el servidor, cierre su ventana o pulse Ctrl+C.
+
+Este paquete incluye Python 3.11.9 x64, dependencias, dos checkpoints de
+productos y un detector opcional de huecos en modo experimental.
+No requiere instalar Python, Docker ni descargar bibliotecas para ejecutarse.
+No requiere permisos de administrador para la aplicacion, pero las politicas del
+PC de Duoc pueden impedir ejecutar software descargado. En tal caso, consulte
+al encargado de laboratorio/soporte; no desactive controles de seguridad.
+
+El servidor solo escucha en este PC (127.0.0.1); no publica la pagina en Internet.
+El login y CRUD son demostrativos y se guardan en el navegador de ese PC.
+No ingrese datos personales ni imagenes sensibles en esta version beta.
+El detector principal obtuvo mAP50=0,8200 en un test local de 30 imagenes
+de pocas escenas; esa cifra NO mide precision de stock ni generalizacion.
+El porcentaje de ocupacion es experimental y requiere revision humana.
+La alerta automatica bajo 30% NO esta validada y permanece desactivada.
+
+Si falla el inicio:
+- Confirme que descomprimio todo el ZIP y que existe runtime\python.exe.
+- No abra frontend\index.html directamente: use INICIAR_MVP_DUOC.cmd.
+- Espere a que aparezca "Application startup complete" antes de abrir la URL.
+- Si el puerto 8000 esta ocupado, cierre otra instancia del MVP.
+- Si Windows o la politica institucional bloquea el ejecutable, contacte a TI.
+- Envie el texto del error de la ventana al equipo del proyecto.

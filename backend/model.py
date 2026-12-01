@@ -42,9 +42,10 @@ class Detector:
             if self._model is None:
                 from ultralytics import YOLO
 
-                self._model = YOLO(str(self.weights))
-                names = {int(index): str(name).strip().lower() for index, name in self._model.names.items()}
+                model = YOLO(str(self.weights))
+                names = {int(index): str(name).strip().lower() for index, name in model.names.items()}
                 if names != {0: self.class_name}:
                     raise ValueError(f"El checkpoint debe detectar únicamente la clase '{self.class_name}'")
+                self._model = model
             result = self._model.predict(image, conf=0.25, imgsz=self.imgsz, max_det=1000, verbose=False)[0]
         return [Box(*row[:4], row[4]) for row in result.boxes.data.cpu().tolist() if int(row[5]) == 0]

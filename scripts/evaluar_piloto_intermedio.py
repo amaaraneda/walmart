@@ -62,6 +62,30 @@ def main() -> None:
                       fill="#102f47")
         sheet.save(OUT / f"contacto_{page_start // 12 + 1:02d}.jpg", quality=85)
 
+    # Capturas aportadas por el usuario: se evalúan aparte para no cambiar el
+    # denominador de las 44 escenas únicas del piloto ni atribuirles etiquetas.
+    extra_sources = {
+        "captura_jugos": ROOT / "FOTOS/Captura de pantalla 2026-10-21 232615.png",
+        "captura_bebidas": ROOT / "FOTOS/Captura de pantalla 2026-10-21 232953.png",
+    }
+    extras = []
+    for case_id, path in extra_sources.items():
+        if not path.is_file():
+            continue
+        with path.open("rb") as stream:
+            response = client.post("/api/analyze", files={"image": (path.name, stream, "image/png")})
+        response.raise_for_status()
+        result = response.json()
+        (OUT / f"{case_id}.jpg").write_bytes(
+            base64.b64decode(result.pop("annotated_image").split(",", 1)[1]))
+        extras.append({"id": case_id, "source": str(path.relative_to(ROOT)).replace("\\", "/"),
+                       "image_size": result["image_size"], "detections": result["detections"],
+                       "occupancy_percent": result["occupancy_percent"],
+                       "shelf_percentages": [s["occupancy_percent"] for s in result["shelves"]],
+                       "low_stock_alert": result["low_stock_alert"]})
+    (OUT / "casos_usuario.json").write_text(
+        json.dumps(extras, indent=2, ensure_ascii=False), encoding="utf-8")
+
 
 if __name__ == "__main__":
     main()

@@ -36,29 +36,36 @@ Actualización local del 21-10-2026: el modelo del compañero obtuvo mAP50 de 82
 - Reposición automática sin validación humana.
 - Reentrenamiento autónomo del modelo en producción.
 
-## Arquitectura propuesta
+## Arquitectura actual y evolución prevista
 
 ```mermaid
 flowchart LR
-    A[Imagen de góndola] --> B[API FastAPI]
-    B --> C[Validación de imagen]
-    C --> D[Detector YOLO]
-    D --> E[Cálculo de cobertura visual]
-    E --> F[Porcentaje experimental por nivel]
-    F --> G[Candidato bajo 30 por ciento y evidencia]
-    G --> H[Revisión humana obligatoria]
-    H -. etapa pendiente .-> I[Alerta e historial persistente]
+    U[Usuario] --> W[Web: HTML CSS JavaScript]
+    W -->|Foto y modelo elegido| A[API FastAPI]
+    W -->|Login y CRUD de demostración| L[Almacenamiento del navegador]
+    A --> V[Validación de formato y tamaño]
+    V --> Y[YOLO: cajas de productos]
+    Y --> O[Estimador geométrico de niveles y frente visible]
+    O --> R[Porcentaje experimental e imagen anotada]
+    R --> W
+    V -. opción diagnóstica .-> H[YOLO: huecos candidatos]
+    H -. cajas sin efecto sobre porcentaje .-> R
+    R -. pendiente de validación .-> P[Alertas y persistencia en servidor]
 ```
 
-## Tecnologías consideradas
+El estimador agrupa cajas de producto en niveles, infiere límites horizontales y calcula la unión del ancho frontal cubierto en cada nivel. Promedia los niveles aceptados; si no puede definirlos, devuelve `null`. Este cálculo **no mide unidades detrás del frente** y puede cambiar con el encuadre o con cajas omitidas. La API devuelve `low_stock_alert=null` y `threshold_applied=false` hasta validar el estimador frente a etiquetas humanas.
 
-| Componente | Propuesta | Propósito |
+## Componentes implementados y pendientes
+
+| Componente | Estado al 22-10-2026 | Propósito y límite |
 |---|---|---|
-| Visión computacional | YOLO, OpenCV y NumPy | Detectar productos y estimar cobertura visual. |
-| Backend | Python y FastAPI | Exponer el análisis mediante una API. |
-| Persistencia | Base de datos relacional | Guardar usuarios, análisis, alertas y configuración. |
-| Interfaz | Aplicación web | Cargar imágenes, revisar resultados y consultar historial. |
-| Despliegue | Docker | Ejecutar el sistema de forma reproducible. |
+| Web | Beta operativa | Carga fotografías, selecciona modelo y muestra detecciones y estimación. |
+| API y YOLO de productos | Beta operativa | Detecta una clase `product` con dos checkpoints seleccionables. |
+| Estimador de ocupación | Experimental | Calcula cobertura frontal por nivel; sin error medido frente a verdad-terreno. |
+| YOLO de huecos | Diagnóstico opcional | Propone cajas; no modifica el porcentaje ni genera alarmas. |
+| Login y CRUD | Demostración local | Estado en navegador, sin autenticación ni base de datos del servidor. |
+| Alerta bajo 30 % e historial | Pendientes | No se envían avisos ni se conservan análisis entre equipos. |
+| Docker y paquete Windows | Disponibles para pruebas | Requieren checkpoints distribuidos por el equipo fuera de Git. |
 
 ## Datos y estado actual
 
@@ -68,7 +75,9 @@ El proyecto está en Fase 2, con frontend y API beta. En un test local de 30 im�
 
 ## Informe intermedio de avance — 21 de octubre de 2026
 
-El [informe intermedio](docs/INFORME_INTERMEDIO_2026-10-21.md) registra estado de módulos, planificación actualizada, riesgos, 10 casos favorables y 10 problemáticos, junto con un plan de mejora. Las fotografías originales y salidas anotadas se mantienen **locales**, sin subirlas al repositorio público hasta aclarar permisos de publicación. El [guion de demostración](docs/GUIA_DEMO_INTERMEDIA.md) permite grabar una prueba funcional de 5–10 minutos; **no se presenta un video como realizado**.
+El [informe intermedio](docs/INFORME_INTERMEDIO_2026-10-21.md) registra estado de módulos, planificación propuesta, riesgos, 10 casos de mejor comportamiento visual **relativo** y 10 problemáticos, junto con un plan de mejora. Las fotografías originales y salidas anotadas se mantienen **locales**, sin subirlas al repositorio público hasta aclarar permisos de publicación. El [guion de demostración](docs/GUIA_DEMO_INTERMEDIA.md) permite grabar una prueba funcional de 5–10 minutos; **no se presenta un video como realizado**.
+
+**Pendientes de la entrega intermedia:** la propuesta de fechas del informe aún debe pasarse a una Carta Gantt de Fase 2 con responsables confirmados; el video debe grabarse; las evidencias visuales de los 20 casos necesitan un medio de acceso autorizado (no se deben publicar fotos del cliente sin permiso). El historial Git actual no acredita aportes de todos los integrantes: cada persona debe realizar y firmar sus próximos commits reales. El despliegue en el servidor CITT está pendiente de instrucciones institucionales; no se declara instalado.
 
 ### Estrategia técnica y razones
 
@@ -93,9 +102,11 @@ El detector de vacíos es opcional y diagnóstico: sus cajas no alimentan el por
 
 Los datasets, fotos originales y pesos no se distribuyen por Git. No se debe sustituir su ausencia por imágenes o modelos genéricos y declarar que el piloto funciona.
 
+El conjunto `shelf_products_v2` deriva de *Shelf detection for COCO format*, versión 2, de Kickkung en [Roboflow Universe](https://universe.roboflow.com/kickkung/shelf-detection-for-coco-format/dataset/2); la ficha declara licencia CC BY 4.0. La preparación convirtió diez clases de producto a `product`, retiró 37 imágenes con clase desconocida, eliminó cajas duplicadas y agrupó variantes por escena para la partición. Véase el [protocolo reproducible](docs/ENTRENAMIENTO_SHELF_V2.md). Las 60 fotos del piloto fueron entregadas al equipo; su permiso de redistribución aún debe aclararse. El [registro de procedencia del conjunto de vacíos](docs/DATASET_VACIOS_V1.md) separa esa experimentación del test de productos.
+
 ### Instalación y prueba reproducible
 
-Requisitos: Python 3.11 o Docker con Compose; acceso **autorizado** a `artifacts/models/companero-yolo.pt` (una clase `product`). El otro checkpoint es opcional.
+Requisitos: Python 3.11 en Windows (o Python compatible en otro sistema) **o** Docker con Compose; acceso **autorizado** a `artifacts/models/companero-yolo.pt` (una clase `product`). Para comparar modelos hace falta también `artifacts/models/gondola-yolo26n.pt`; para activar el diagnóstico de huecos, `artifacts/models/void-yolo26n-candidate.pt`. Estos archivos no están en el repositorio público: deben solicitarse al equipo por un canal privado, manteniendo los nombres y rutas indicados. Sin al menos el checkpoint principal se puede inspeccionar código e interfaz, pero **no reproducir la inferencia**.
 
 ```powershell
 python -m venv .venv
@@ -106,6 +117,8 @@ python -m venv .venv
 Abrir `http://127.0.0.1:8000/`; consultar `http://127.0.0.1:8000/api/health` para verificar `weights_loaded=true`. En la pantalla **Análisis visual**, cargar un JPG, PNG o WebP y comparar las cajas verdes con la foto. No interpretar `occupancy_percent` como inventario. Si faltan pesos, `/api/analyze` responde 503. Alternativa Docker: `docker compose up --build` con el checkpoint ya ubicado en `artifacts/models/`. Para pruebas automatizadas: `.\.venv\Scripts\python.exe -m pytest -q tests` (instalar `pytest` si no está presente).
 
 Para repetir el barrido del informe sobre fotografías autorizadas ubicadas localmente en `data/stock_ground_truth_v1/images/`, ejecutar `.\.venv\Scripts\python.exe -m scripts.evaluar_piloto_intermedio`. Produce JSON y previsualizaciones en `artifacts/diagnostics/informe-intermedio/`; no calcula exactitud sin etiquetas humanas.
+
+**Comprobación mínima:** con el servidor activo y un checkpoint autorizado, `/api/health` debe responder HTTP 200 y mostrar el detector principal disponible. En la interfaz, subir una fotografía completa de góndola y comprobar que aparezcan la imagen anotada, las detecciones y, si la escena es evaluable, niveles y porcentaje. La ausencia de porcentaje no equivale a 0 % de stock. El barrido completo exige además las fotos locales del piloto y no puede repetirse desde un clon público sin ellas.
 
 ### Estructura relevante
 

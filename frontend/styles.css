@@ -10,3 +10,11 @@
 .analysis-field.void-option{display:flex;align-items:center;gap:.65rem;font-weight:600;line-height:1.35}.analysis-field.void-option input{width:auto;padding:0;margin:0;flex:none;accent-color:#ba2943}.analysis-field.void-option:has(input:disabled){opacity:.58}
 .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:900px){.metric-grid{grid-template-columns:1fr}}
+.trial-inbox{margin-bottom:1rem}
+.trial-inbox-items{padding:0;margin:0;list-style:none}
+.trial-inbox-items .compact-row{gap:.8rem;flex-wrap:wrap}
+.trial-inbox-items strong{overflow-wrap:anywhere}
+#prepare-test-notice{align-self:flex-start}
+#prepare-test-notice:disabled{opacity:.65;cursor:default;transform:none}
+#prepare-test-status:empty{display:none}
+#prepare-test-status{margin:0}

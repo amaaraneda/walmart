@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from statistics import median
 
 import numpy as np
 
@@ -106,3 +107,57 @@ def estimate_visual_occupancy(boxes: list[Box], width: int, height: int,
     overall = round(100 * occupied_sum / (usable * len(results)), 1)
     return {"occupancy_percent": overall, "shelves": results,
             "reason": "experimental_frontage_coverage_not_inventory"}
+
+
+def reconcile_occupancy(estimate: dict, gap_levels: list[dict], threshold: float) -> dict:
+    """Keep product estimates above the threshold and corroborate low stock."""
+    if gap_levels:
+        # With several populated fronts, their spacing provides context to
+        # reject gaps in signs or ceiling panels well outside the shelf run.
+        anchors = sorted((row["region"]["top"] + row["region"]["bottom"]) / 2
+                         for row in estimate["shelves"] if row["detections"] >= 6)
+        if len(anchors) >= 3:
+            pitch = median(second - first for first, second in zip(anchors, anchors[1:]))
+            minimum, maximum = anchors[0] - 2 * pitch, anchors[-1] + 2 * pitch
+            connected = []
+            for row in gap_levels:
+                center = (row["region"]["top"] + row["region"]["bottom"]) / 2
+                if minimum <= center <= maximum:
+                    connected.append(row)
+                elif center < minimum and row.get("partial_frontage"):
+                    # A steep first shelf can straddle the inferred rack
+                    # boundary. Require at least a quarter of its lower rail
+                    # to reach the expected vertical extent.
+                    low, high = sorted(point[1] for point in row["outline"][2:])
+                    if minimum <= low + .75 * (high - low):
+                        connected.append(row)
+            gap_levels = connected
+    levels = list(gap_levels)
+    changed = bool(gap_levels)
+    for shelf in estimate["shelves"]:
+        region = shelf["region"]
+        overlaps = any(
+            min(region["bottom"], gap["region"]["bottom"]) - max(region["top"], gap["region"]["top"])
+            > .5 * min(region["bottom"] - region["top"], gap["region"]["bottom"] - gap["region"]["top"])
+            and min(region["right"], gap["region"]["right"]) - max(region["left"], gap["region"]["left"])
+            > .5 * min(region["right"] - region["left"], gap["region"]["right"] - gap["region"]["left"])
+            for gap in gap_levels
+        )
+        if overlaps:
+            continue
+        below = shelf["occupancy_percent"] < threshold
+        if below:
+            # Few product detections can indicate either low stock or missed products.
+            changed = True
+            levels.append({**shelf, "occupancy_percent": None, "empty_percent": None,
+                           "product_projection_percent": shelf["occupancy_percent"],
+                           "low_stock_candidate": None, "method": "unconfirmed_product_projection"})
+        else:
+            levels.append({**shelf, "low_stock_candidate": False})
+    if not changed:
+        return {**estimate, "shelves": levels}
+    levels.sort(key=lambda shelf: shelf["region"]["top"] + shelf["region"]["bottom"])
+    levels = [{**shelf, "id": index} for index, shelf in enumerate(levels, 1)]
+    percentages = [shelf["occupancy_percent"] for shelf in levels if shelf["occupancy_percent"] is not None]
+    return {"occupancy_percent": round(sum(percentages) / len(percentages), 1) if percentages else None,
+            "shelves": levels, "reason": "experimental_frontage_with_reviewable_levels"}

@@ -23,7 +23,8 @@ def main():
     report = {"imgsz": args.imgsz, "data": str(args.data.resolve()), "split": args.split, "note": "Detección de productos; no valida porcentaje de ocupación ni alertas de stock."}
     for key, path in (("baseline", args.baseline), ("candidate", args.candidate)):
         model = YOLO(str(path))
-        if model.names != {0: "product"}:
+        names = {int(index): str(name).strip().lower() for index, name in model.names.items()}
+        if names != {0: "product"}:
             raise ValueError(f"Clases incompatibles: {model.names}")
         metrics = model.val(data=str(args.data.resolve()), split=args.split, imgsz=args.imgsz, device="cpu", workers=0, batch=4, max_det=1000, project=str(ROOT / "artifacts/runs"), name=f"compare-{args.split}-{key}", plots=False)
         report[key] = {"weights": str(path.resolve()), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "map50": float(metrics.box.map50), "map50_95": float(metrics.box.map), "precision": float(metrics.box.mp), "recall": float(metrics.box.mr), "speed_ms": metrics.speed}

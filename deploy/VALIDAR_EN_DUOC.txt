@@ -1,0 +1,36 @@
+GONDOLA VISION - VALIDACION EN EL PC DE DESTINO
+
+Para usar la demo, siga LEEME_DUOC.txt. El iniciador abre la version
+estandar, prepara los modelos en segundo plano y mantiene la alerta
+automatica desactivada.
+
+Para medir desde la carga de la foto hasta que se muestra el resultado,
+abra PowerShell en la carpeta extraida. Use la misma coleccion de fotos
+reservadas en ambas ejecuciones. La medicion requiere Microsoft Edge y
+al menos tres archivos. Los resultados quedan en dos archivos JSON locales.
+
+  $fotos = @(Get-ChildItem -LiteralPath 'C:\ruta\a\fotos-reservadas' -File | Select-Object -ExpandProperty FullName)
+  $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+  .\runtime\python.exe scripts\medir_demo_navegador.py @fotos --cpu $cpu --output latencia-demo-duoc.json
+  .\runtime\python.exe scripts\medir_demo_navegador.py @fotos --cpu $cpu --candidato-perspectiva --output latencia-candidato-duoc.json
+
+Para comparar la preparacion en segundo plano, repita ambos comandos con
+--preparar-modelos y cambie el nombre del archivo de salida. Use la misma
+primera foto y orden. Compare el tiempo desde el arranque del servidor
+hasta el primer resultado (server_launch_to_first_result_seconds),
+ademas del tiempo desde que se adjunta la primera foto.
+
+El comando inicia un servidor temporal en 127.0.0.1:8766 y lo cierra al
+terminar. Si ese puerto esta ocupado, agregue --port 8767. Si Edge esta
+instalado en otra ruta, agregue --edge-path seguido del ejecutable.
+Use los campos first_analysis_seconds y warm_p95_seconds para comparar
+el primer analisis y el p95 en caliente con la meta de 5 segundos.
+
+Para el ensayo manual del aviso, entre como Supervisor y analice una
+foto que produzca un candidato bajo el 30%. Pulse Preparar aviso de
+prueba. En esa misma pestana, cambie al perfil Reponedor, abra Resumen
+y pulse Marcar revisado. La bandeja es local y de prueba.
+
+La latencia y la exactitud de ocupacion se validan por separado. Para
+comprobar el umbral, conserve una foto al 25%, al 30% y al 35% en cada
+uno de dos modulos, con el ancho util y el ancho ocupado en milimetros.

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "image": "ejemplo.jpg",
+  "scene_id": "tienda01-pasillo02-camara01-toma01",
+  "split": "test",
+  "width": 640,
+  "height": 480,
+  "review_status": "reviewed",
+  "shelves": [
+    {
+      "id": "nivel_1",
+      "visibility": "clear",
+      "roi": [[40, 90], [600, 90], [600, 220], [40, 220]],
+      "gaps": [
+        [[50, 100], [400, 100], [400, 210], [50, 210]]
+      ]
+    }
+  ]
+}

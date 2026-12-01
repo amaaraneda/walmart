@@ -1,0 +1,7 @@
+CUENTAS DE DEMOSTRACION - NO USAR DATOS REALES
+
+Administrador tecnico: admin@vision.local / Admin2026!
+Supervisor: supervisor@vision.local / Supervisor2026!
+Reponedor: reponedor@vision.local / Reponedor2026!
+
+Estas cuentas existen solo en el frontend local y NO son autenticacion segura.

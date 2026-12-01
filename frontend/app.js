@@ -6,6 +6,8 @@ const defaults={
  ]
 };
 const storageKey='gondola-vision-phase2';
+const trialInboxKey='gv-trial-inbox';
+let trialNotices=JSON.parse(sessionStorage.getItem(trialInboxKey)||'[]');
 const getState=()=>JSON.parse(localStorage.getItem(storageKey)||JSON.stringify(defaults));
 let state=getState(),session=JSON.parse(sessionStorage.getItem('gv-session')||'null'),editing=null,confirming=null;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -15,30 +17,92 @@ const initials=name=>name.split(' ').slice(0,2).map(x=>x[0]).join('').toUpperCas
 const avatar=(name,role)=>`<span class="avatar" aria-hidden="true">${initials(name)}</span><span><strong>${escapeHtml(name)}</strong><small>${escapeHtml(role)}</small></span>`;
 const escapeHtml=text=>String(text).replace(/[&<>'"]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[x]));
 const modelLabels={companero:'Detector de productos · Principal',principal:'Detector de productos · Comparativo (YOLO26n)'};
-function setSession(user){session={id:user.id};sessionStorage.setItem('gv-session',JSON.stringify(session));showApp()}
+function setSession(user){session={id:user.id};sessionStorage.setItem('gv-session',JSON.stringify(session));clearTimeout(toast.timer);$('#toast').classList.add('hidden');showApp()}
 function currentUser(){return state.users.find(u=>u.id===session?.id&&u.active)}
 function isAdmin(){return currentUser()?.role==='Administrador técnico'}
+function isReplenisher(){return currentUser()?.role==='Reponedor'}
+function canPrepareTrialNotice(){return isAdmin()||currentUser()?.role==='Supervisor'}
 function showApp(){const user=currentUser();if(!user){session=null;sessionStorage.removeItem('gv-session');$('#app-shell').classList.add('hidden');$('#login-screen').classList.remove('hidden');return}$('#login-screen').classList.add('hidden');$('#app-shell').classList.remove('hidden');$('#current-user-name').textContent=user.name;$('#current-user-role').textContent=user.role;$('#user-avatar').textContent=initials(user.name);$$('[data-admin-only]').forEach(x=>x.classList.toggle('hidden',!isAdmin()));if(!isAdmin()&&$('.nav-link.active')?.dataset.route==='users')navigate('dashboard');renderAll()}
 function navigate(route){if(route==='users'&&!isAdmin()){toast('No tienes permisos para administrar usuarios.');return}$$('.view').forEach(v=>v.classList.remove('active'));$(`#${route}-view`).classList.add('active');$$('.nav-link').forEach(n=>n.classList.toggle('active',n.dataset.route===route));const labels={dashboard:['OPERACIÓN','Resumen operativo'],analysis:['VISIÓN ARTIFICIAL','Análisis visual beta'],users:['ADMINISTRACIÓN','Usuarios']};$('#page-kicker').textContent=labels[route][0];$('#page-title').textContent=labels[route][1];$('#app-shell').classList.remove('menu-open');if(route==='analysis')checkModel()}
 function renderAll(){renderDashboard();renderUsers()}
-function renderDashboard(){const activeUsers=state.users.filter(u=>u.active);$('#metric-users').textContent=activeUsers.length}
+function renderDashboard(){const activeUsers=state.users.filter(u=>u.active);$('#metric-users').textContent=activeUsers.length;renderTrialInbox()}
+
+function saveTrialNotices(next){
+ try{
+  sessionStorage.setItem(trialInboxKey,JSON.stringify(next));
+  trialNotices=next;
+  return true;
+ }catch{
+  toast('No se pudo guardar el aviso de prueba en esta pestaña.');
+  return false;
+ }
+}
+
+function renderTrialInbox(){
+ const visible=isReplenisher();
+ $('#trial-inbox').classList.toggle('hidden',!visible);
+ if(!visible)return;
+ const pending=trialNotices.filter(notice=>!notice.reviewed).length;
+ $('#trial-inbox-status').textContent=pending===0?'Sin avisos pendientes.':pending===1?'1 aviso pendiente de revisión.':`${pending} avisos pendientes de revisión.`;
+ $('#trial-inbox-items').innerHTML=trialNotices.map(notice=>{
+  const levels=notice.levels.map(level=>`Nivel ${Number(level.id)} · hasta ${level.occupancy_upper_bound_percent.toFixed(1)} %`).join(' · ');
+  return `<li class="compact-row"><div><strong>${escapeHtml(notice.photo)}</strong><small>${levels}</small></div>${notice.reviewed?'<span class="badge active">Revisado</span>':`<button type="button" class="button secondary" data-review-trial="${escapeHtml(notice.id)}">Marcar revisado</button>`}</li>`;
+ }).join('');
+}
+
+function prepareTrialNotice(button){
+ if(!canPrepareTrialNotice()||!analysisNotice||button.disabled)return;
+ const notice={...analysisNotice,id:crypto.randomUUID(),reviewed:false};
+ if(!saveTrialNotices([notice,...trialNotices]))return;
+ analysisNotice=null;
+ button.disabled=true;
+ $('#prepare-test-status').textContent='Disponible en el Resumen del perfil Reponedor en esta pestaña.';
+}
+
+function reviewTrialNotice(id){
+ if(!isReplenisher())return;
+ const notice=trialNotices.find(item=>item.id===id);
+ if(!notice||notice.reviewed)return;
+ const updated=trialNotices.map(item=>item===notice?{...item,reviewed:true}:item);
+ if(saveTrialNotices(updated)){renderTrialInbox();toast('Aviso de prueba marcado como revisado.')}
+}
 async function checkModel(){try{if(location.protocol==='file:')throw Error('file');const response=await fetch('/api/health');if(!response.ok)throw Error('http');const data=await response.json();const select=$('#analysis-model'),current=select.value;select.innerHTML=(data.models||[]).map(model=>`<option value="${escapeHtml(model.id)}" ${model.available?'':'disabled'}>${escapeHtml(modelLabels[model.id]||model.label)}${model.available?'':' · no disponible'}</option>`).join('');select.value=[...select.options].some(option=>option.value===current&&!option.disabled)?current:([...select.options].find(option=>!option.disabled)?.value||'');const candidate=$('#analysis-void-candidates');candidate.disabled=!data.void_candidate_available;if(candidate.disabled)candidate.checked=false;const selected=(data.models||[]).find(model=>model.id===select.value);const score=selected?.validation?.test_map50;$('#model-status').textContent=selected?.available?`${modelLabels[selected.id]||selected.label}${Number.isFinite(score)?` · mAP50 test local ${(score*100).toFixed(1)} %`:''}`:'Modelo de productos no disponible';$('#model-status').className='status-chip warning'}catch{$('#analysis-void-candidates').disabled=true;$('#model-status').textContent=location.protocol==='file:'?'Abre la página con INICIAR_MVP.cmd, no como archivo':'API desconectada · inicia el servidor y recarga la página';$('#model-status').className='status-chip warning'}}
-let imageUrl=null,analyzing=false;
-$('#analysis-model').addEventListener('change',()=>{$('#analysis-result').innerHTML='<div class="empty-state"><strong>Modelo cambiado</strong><span>Analiza la fotografía para ver el resultado de este modelo.</span></div>';checkModel()});
-$('#analysis-file').addEventListener('change',e=>{if(imageUrl)URL.revokeObjectURL(imageUrl);const file=e.target.files[0];$('#image-stage').classList.toggle('hidden',!file);if(file){imageUrl=URL.createObjectURL(file);$('#analysis-preview').src=imageUrl}});
-function renderAnalysis(result){
- const count=result.visible_detections||0;
+let imageUrl=null,analyzing=false,analysisNotice=null;
+function clearTrialNoticeSource(){
+ analysisNotice=null;
+ $('#prepare-test-notice')?.remove();
+ $('#prepare-test-status')?.remove();
+}
+$('#analysis-model').addEventListener('change',()=>{clearTrialNoticeSource();$('#analysis-result').innerHTML='<div class="empty-state"><strong>Modelo cambiado</strong><span>Analiza la fotografía para ver el resultado de este modelo.</span></div>';checkModel()});
+$('#analysis-file').addEventListener('change',e=>{clearTrialNoticeSource();if(imageUrl)URL.revokeObjectURL(imageUrl);const file=e.target.files[0];$('#image-stage').classList.toggle('hidden',!file);if(file){imageUrl=URL.createObjectURL(file);$('#analysis-preview').src=imageUrl}});
+function renderAnalysis(result,photo){
  const measurable=Number.isFinite(result.occupancy_percent);
- const shelfRows=(result.shelves||[]).map(shelf=>`<div class="compact-row"><div><strong>Nivel ${shelf.id}</strong><small>${shelf.detections} productos detectados · frente visible estimado</small></div><span class="badge ${shelf.low_stock_candidate?'inactive':'active'}">${Number(shelf.occupancy_percent).toFixed(1)} %${shelf.low_stock_candidate?' · revisar':''}</span></div>`).join('');
- $('#analysis-result').innerHTML=`<div class="result-head"><span class="status-chip warning">Estimación visual · requiere revisión</span><p>Resultado: ${escapeHtml(modelLabels[result.model_id]||result.model)}</p><h2>${measurable?`${Number(result.occupancy_percent).toFixed(1)} %`:'No evaluable'}</h2><p>${measurable?'Frente de góndola ocupado, promedio de niveles detectados. No son unidades en inventario.':'No se identificaron niveles y límites suficientes para estimar un porcentaje sin sesgo.'}</p>${result.low_stock_candidate?`<p>Un nivel quedó bajo el ${Number(result.threshold_percent)} % estimado: revisar antes de avisar al reponedor.</p>`:''}</div><img class="result-image" alt="Foto con niveles estimados en azul, productos en verde o ámbar y huecos candidatos opcionales en rojo" src="${result.annotated_image}"><div class="result-detail"><strong>Por nivel</strong>${shelfRows||'<span>Sin niveles medibles.</span>'}<span>Azul: frente estimado · verde/ámbar: productos${result.void_candidate_requested?' · rojo: hueco candidato':''}. La alarma automática del ${result.threshold_percent} % sigue desactivada hasta validar este porcentaje.</span></div>`;
+ const structures=result.structural_shelves?.length||0;
+ const shelfRows=(result.shelves||[]).map(shelf=>{
+  const bound=shelf.occupancy_upper_bound_percent;
+  const hasEstimate=Number.isFinite(shelf.occupancy_percent);
+  const value=Number.isFinite(bound)?`Hasta ${bound.toFixed(1)} %`:hasEstimate?`${shelf.occupancy_percent.toFixed(1)} %`:'Sin confirmar';
+  const detail=Number.isFinite(bound)
+   ?(shelf.module_frontage?'Hueco amplio dentro de un módulo del estante':shelf.partial_frontage?'Ocupación estimada en el tramo visible':'Hueco amplio detectado entre bordes del estante')
+   :hasEstimate?'Frente visible estimado':'La foto no aporta evidencia suficiente de bajo stock';
+  return `<div class="compact-row"><div><strong>Nivel ${shelf.id}</strong><small>${detail}</small></div><span class="badge ${hasEstimate?'active':'inactive'}">${value}</span></div>`;
+ }).join('');
+ const structureNote=structures?`<p>Contornos violetas · ${structures===1?'1 posible estante':`${structures} posibles estantes`} con ocupación pendiente.</p>`:'';
+ const preview=result.replenishment_preview;
+ analysisNotice=canPrepareTrialNotice()&&preview?.mode==='simulation'&&preview.levels?.length
+  ?{photo,levels:preview.levels}:null;
+ const preparation=analysisNotice?'<button id="prepare-test-notice" class="button secondary" type="button">Preparar aviso de prueba</button><p id="prepare-test-status" class="subtle" role="status"></p>':'';
+ $('#analysis-result').innerHTML=`<div class="result-head"><span class="status-chip warning">Estimación visual · requiere revisión</span><p>Resultado: ${escapeHtml(modelLabels[result.model_id]||result.model)}</p><h2>${measurable?`${result.occupancy_percent.toFixed(1)} %`:'Sin promedio'}</h2><p>${measurable?'Promedio de frente ocupado en niveles con estimación puntual. Los máximos se muestran por separado.':'Revisa los resultados por nivel.'}</p>${result.low_stock_candidate?`<p>Posible bajo stock bajo el ${Number(result.threshold_percent)} %. Revisa el nivel señalado.</p>`:''}${structureNote}</div><img class="result-image" alt="Foto con estimaciones en azul, contornos estructurales en violeta y detecciones de producto en verde o ámbar" src="${result.annotated_image}"><div class="result-detail"><strong>Por nivel</strong>${shelfRows||'<span>Sin niveles medibles.</span>'}<span>Azul: frente estimado · verde/ámbar: productos${result.void_candidate_requested?' · rojo: hueco candidato':''}. Avisos automáticos desactivados.</span></div>${preparation}`;
  $('#metric-last-analysis').textContent=measurable?`${Number(result.occupancy_percent).toFixed(1)} % estimado`:'No evaluable';
- toast(measurable?'Ocupación visual estimada; revisa los niveles.':'No se pudo estimar el frente útil de esta imagen.');
+ toast(result.low_stock_candidate?'Posible bajo stock. Revisa el resultado por nivel.':measurable?'Ocupación visual estimada.':'Sin estimación global.');
 }
 async function analyzeImage(blob){
  if(analyzing)return;const err=$('#analysis-error');
+ const owner=session,model=$('#analysis-model').value;
+ clearTrialNoticeSource();
  analyzing=true;err.classList.add('hidden');const button=$('#analyze-button');button.disabled=true;button.textContent='Analizando…';
- try{const data=new FormData();data.append('image',blob,blob.name||'image.jpg');data.append('threshold',30);data.append('model_id',$('#analysis-model').value);data.append('include_void_candidates',$('#analysis-void-candidates').checked);const response=await fetch('/api/analyze',{method:'POST',body:data}),result=await response.json();if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:`Error HTTP ${response.status}`);renderAnalysis(result)}
- catch(error){err.textContent=error.message;err.classList.remove('hidden')}
+ try{const data=new FormData();data.append('image',blob,blob.name||'image.jpg');data.append('threshold',30);data.append('model_id',model);data.append('include_void_candidates',$('#analysis-void-candidates').checked);const response=await fetch('/api/analyze',{method:'POST',body:data}),result=await response.json();if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:`Error HTTP ${response.status}`);if(owner===session&&model===$('#analysis-model').value&&blob===$('#analysis-file').files[0])renderAnalysis(result,blob.name)}
+ catch(error){if(owner===session){err.textContent=error.message;err.classList.remove('hidden')}}
  finally{analyzing=false;button.disabled=false;button.textContent='Analizar góndola'}
 }
 $('#analysis-form').addEventListener('submit',e=>{e.preventDefault();const file=$('#analysis-file').files[0];if(file)analyzeImage(file);else{const err=$('#analysis-error');err.textContent='Selecciona una fotografía.';err.classList.remove('hidden')}});
@@ -62,8 +126,16 @@ $$('[data-demo]').forEach(button=>button.addEventListener('click',()=>{
  message.textContent=`${user.role}: correo y contraseña completados. Pulsa Ingresar.`;
  $$('#login-form [data-demo]').forEach(option=>option.setAttribute('aria-pressed',String(option===button)));
 }));
-$$('.nav-link[data-route]').forEach(button=>button.addEventListener('click',()=>navigate(button.dataset.route)));$$('[data-goto]').forEach(button=>button.addEventListener('click',()=>navigate(button.dataset.goto)));$('#logout-button').addEventListener('click',()=>{session=null;sessionStorage.removeItem('gv-session');showApp();toast('Sesión cerrada.')});$('#mobile-menu').addEventListener('click',()=>$('#app-shell').classList.toggle('menu-open'));
+$$('.nav-link[data-route]').forEach(button=>button.addEventListener('click',()=>navigate(button.dataset.route)));$$('[data-goto]').forEach(button=>button.addEventListener('click',()=>navigate(button.dataset.goto)));$('#logout-button').addEventListener('click',()=>{clearTrialNoticeSource();session=null;sessionStorage.removeItem('gv-session');showApp();toast('Sesión cerrada.')});$('#mobile-menu').addEventListener('click',()=>$('#app-shell').classList.toggle('menu-open'));
 $$('[data-open-form]').forEach(button=>button.addEventListener('click',()=>openForm()));$('#entity-form').addEventListener('submit',submitEntity);$$('[data-close-dialog]').forEach(b=>b.addEventListener('click',()=>$('#entity-dialog').close()));$$('[data-close-confirm]').forEach(b=>b.addEventListener('click',()=>$('#confirm-dialog').close()));$('#confirm-action').addEventListener('click',confirmToggle);
 $('#user-search').addEventListener('input',renderUsers);$('#user-role-filter').addEventListener('change',renderUsers);
 document.addEventListener('click',e=>{const editUser=e.target.closest('[data-edit-user]'),toggleUser=e.target.closest('[data-toggle-user]');if(editUser)openForm(editUser.dataset.editUser);if(toggleUser)askToggle(toggleUser.dataset.toggleUser)});
+$('#analysis-result').addEventListener('click',e=>{
+ const button=e.target.closest('#prepare-test-notice');
+ if(button)prepareTrialNotice(button);
+});
+$('#trial-inbox-items').addEventListener('click',e=>{
+ const button=e.target.closest('[data-review-trial]');
+ if(button)reviewTrialNotice(button.dataset.reviewTrial);
+});
 showApp();

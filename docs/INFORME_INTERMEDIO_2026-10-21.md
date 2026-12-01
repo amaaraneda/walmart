@@ -65,22 +65,24 @@ Se evaluaron 44 de las 45 escenas `supermarket_*`, excluyendo `035` por ser dupl
 
 De las 44 escenas, 39 (88,6 %) recibieron un número y 5 (11,4 %) fueron no evaluables. El 88,6 % es **tasa de salida numérica**, no precisión. Ningún nivel quedó bajo 30 % y no hubo candidatos de alerta. El tiempo mediano de las solicitudes locales del barrido fue cercano a 0,32 s con modelo ya cargado; la primera tardó 4,66 s. No son mediciones p95 ni representan el PC Duoc.
 
-### 10 casos de mejor comportamiento visual aparente
+### 10 casos de mejor comportamiento visual relativo, con reservas
 
-En cada caso, la entrada es `data/stock_ground_truth_v1/images/<id>.jpg` y el resultado anotado está en `artifacts/diagnostics/informe-intermedio/<id>.jpg`. **Resultado esperado preliminar** significa apreciación visual, no etiqueta revisada.
+Ocho casos proceden del barrido (`data/stock_ground_truth_v1/images/<id>.jpg`); dos son capturas adicionales del equipo en `FOTOS/`. Las salidas controladas están en `artifacts/diagnostics/informe-intermedio/`. El criterio favorable es que las cajas siguen los productos y la división en niveles parece razonable; **ninguno valida el porcentaje de stock**. Los casos de bebida y jugos son ejemplos aportados por el usuario, no fotografías de prueba previamente etiquetadas.
 
-| Caso | Salida | Esperado preliminar / criterio favorable | Límite |
+| Caso | Salida controlada | Evidencia favorable | Reserva concreta |
 |---|---|---|---|
-| `supermarket_003` | 85,7 %; 3 niveles | Envases alineados y varios niveles reconocibles. | La cobertura de cada nivel no está medida manualmente. |
-| `supermarket_004` | 95,4 %; 2 niveles | Frente denso con cajas de producto; coherencia global. | Sólo 2 niveles propuestos; comprobar los restantes. |
-| `supermarket_006` | 85,2 %; 5 niveles | Bandejas de fruta separadas en filas; visualización interpretable. | Reflejos del refrigerador. |
-| `supermarket_010` | 97,3 %; 4 niveles | Bolsas densas y frentes alineados; valor alto plausible. | No prueba ausencia de huecos pequeños. |
-| `supermarket_013` | 96,7 %; 4 niveles | Botellas/cartones alineados; filas coherentes. | Etiquetas de precio pueden confundir. |
-| `supermarket_015` | 92,8 %; 5 niveles | Góndola de lácteos con ocupación visual alta aparente. | Vitrina y productos en segundo plano. |
-| `supermarket_017` | 95,8 %; 5 niveles | Cajas frontales y varios niveles identificados. | Posible 100 % por solapamiento de cajas. |
-| `supermarket_018` | 93,3 %; 3 niveles | Productos alineados en refrigerador; nivelación visible. | Reflejos y recortes laterales. |
-| `supermarket_025` | 93,7 %; 8 niveles | Latas apiladas, muchos rieles con cajas dibujadas. | Ocho niveles deben confirmarse manualmente. |
-| `supermarket_027` | 98,8 %; 4 niveles | Latas densas en cuatro filas aparentemente completas. | Cajas muy juntas pueden saturar la unión horizontal. |
+| `captura_jugos` | 94,5 %; 5 niveles | Las cinco franjas de jugos de la captura están separadas y la mayoría de cajas siguen frentes visibles. | La captura de la interfaz mostró valores por nivel algo distintos; falta máscara humana de huecos. |
+| `captura_bebidas` (`supermarket_013`) | 98,9 %; 4 niveles en recorte; 96,7 %; 4 en original | La captura de la interfaz muestra cajas de producto y cinco franjas reconocidas. | **Inestable:** al reprocesar el recorte y el original se obtienen cuatro, no cinco niveles; no es un éxito reproducible de geometría. |
+| `supermarket_010` | 97,3 %; 4 niveles | Cuatro filas de bolsas relativamente rectas y cajas alineadas. | No descarta huecos pequeños. |
+| `supermarket_015` | 92,8 %; 5 niveles | Cinco filas de lácteos y agrupación consistente en la vista general. | Reflejos y frente detrás del vidrio. |
+| `supermarket_017` | 95,8 %; 5 niveles | Cinco bandas de cajas de cereal bien separadas. | Hay huecos visibles; el promedio alto no los descarta. |
+| `supermarket_026` | 89,6 %; 6 niveles | Bandas de botellas de colores y cajas con lectura visual clara. | Confirmar si el borde inferior forma un sexto nivel real. |
+| `supermarket_028` | 88,9 %; 4 niveles | Cuatro hileras de botellas detectadas, sin el falso desdoblamiento de `025`. | Las botellas posteriores pueden inflar cobertura. |
+| `supermarket_031` | 91,7 %; 5 niveles | Cinco niveles de envases lácteos reconocibles. | Primer plano y tapas superpuestas alteran el frente útil. |
+| `supermarket_039` | 56,9 %; 2 niveles | Dos filas de latas se mantienen separadas pese a la perspectiva. | Encuadre oblicuo: porcentaje especialmente incierto. |
+| `supermarket_043` | 88,1 %; 4 niveles | Cuatro estantes de farmacia y cajas alineadas. | Carteles de precio y huecos requieren anotación manual. |
+
+En `captura_bebidas` la diferencia entre la salida aportada y la reproducción controlada es una **regresión de estabilidad**, no una mejora del stock estimado. Por ello el caso se presenta con reserva explícita. Si se exigiera una lista de diez aciertos validados, el proyecto todavía no podría proporcionarla.
 
 ### 10 casos problemáticos o de mayor riesgo
 
